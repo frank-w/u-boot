@@ -310,6 +310,7 @@ static int pstore_set(struct cmd_tbl *cmdtp, int flag,  int argc,
 static int pstore_check(struct cmd_tbl *cmdtp, int flag,  int argc,
 			char * const argv[])
 {
+	struct pstore_zones zones;
 	phys_addr_t ptr;
 	char *buffer;
 	u32 size;
@@ -321,24 +322,25 @@ static int pstore_check(struct cmd_tbl *cmdtp, int flag,  int argc,
 		return CMD_RET_USAGE;
 	}
 
-	if (buffer_size == 0)
-		pstore_init_buffer_size();
+	size = pstore_get_zones(&zones);
+	buffer = malloc_cache_aligned(size);
+	if (!buffer) {
+		printf("Cannot allocate %u bytes for the records\n", size);
+		return CMD_RET_FAILURE;
+	}
 
-	buffer = malloc_cache_aligned(buffer_size);
-
-	ptr = pstore_addr;
-	phys_addr_t ptr_end = ptr + pstore_length - pstore_pmsg_size
-			- pstore_ftrace_size - pstore_console_size;
+	ptr = zones.dump.addr;
+	phys_addr_t ptr_end = zones.dump_end;
 
 	while (ptr < ptr_end) {
 		size = pstore_get_buffer(PERSISTENT_RAM_SIG, ptr,
-					 pstore_record_size, buffer);
-		ptr += pstore_record_size;
+					 zones.dump.size, buffer);
+		ptr += zones.dump.size;
 
 		if (size == 0)
 			continue;
 
-		header_len = pstore_read_kmsg_hdr(buffer, &compressed);
+		header_len = pstore_read_kmsg_hdr(buffer, size, &compressed);
 		if (header_len == 0)
 			continue;
 
